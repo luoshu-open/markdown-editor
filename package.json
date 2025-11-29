@@ -1,0 +1,43 @@
+{
+  "name": "markdown-editor-wysiwyg",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@milkdown/core": "^7.3.6",
+    "@milkdown/crepe": "^7.17.2",
+    "@milkdown/ctx": "^7.3.6",
+    "@milkdown/plugin-block": "^7.17.2",
+    "@milkdown/plugin-clipboard": "^7.3.6",
+    "@milkdown/plugin-cursor": "^7.3.6",
+    "@milkdown/plugin-diagram": "^7.7.0",
+    "@milkdown/plugin-history": "^7.3.6",
+    "@milkdown/plugin-listener": "^7.3.6",
+    "@milkdown/plugin-prism": "^7.3.6",
+    "@milkdown/plugin-slash": "^7.3.6",
+    "@milkdown/plugin-tooltip": "^7.3.6",
+    "@milkdown/plugin-trailing": "^7.17.2",
+    "@milkdown/preset-commonmark": "^7.3.6",
+    "@milkdown/preset-gfm": "^7.3.6",
+    "@milkdown/react": "^7.3.6",
+    "@milkdown/theme-nord": "^7.3.6",
+    "@milkdown/transformer": "^7.3.6",
+    "@milkdown/utils": "^7.3.6",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "refractor": "^5.0.0",
+    "styled-components": "^6.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.66",
+    "@types/react-dom": "^18.2.22",
+    "@vitejs/plugin-react": "^4.2.1",
+    "typescript": "^5.2.2",
+    "vite": "^5.2.0"
+  }
+}
