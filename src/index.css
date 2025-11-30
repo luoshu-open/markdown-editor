@@ -27,7 +27,7 @@
   --nord13: #ebcb8b;
   --nord14: #a3be8c;
   --nord15: #b48ead;
-
+  
   /* Custom Palette */
   --primary-color: #3370ff; /* Feishu Blue */
   --bg-color: #ffffff;
@@ -173,108 +173,205 @@ body {
   margin: 0 !important;
 }
 
-/* --- 列表样式重构 (适配 Crepe 结构，并限定在 ProseMirror 编辑区域内) --- */
+/* --- 列表样式重构 (Flexbox 布局 3.9 - Absolute Positioning Strategy) --- */
 
-/* 1. 隐藏 Crepe 自带的图标容器 (仅限正文区域) */
-.milkdown .ProseMirror .list-item .label-wrapper {
+/* 1. 全局重置与容器设置 */
+body #root .milkdown .milkdown-list-item-block > .list-item,
+body #root .milkdown .ProseMirror li {
+  list-style: none !important;
+  list-style-type: none !important;
+  list-style-image: none !important;
+  margin: 4px 0 !important;
+  /* 关键：给 LI 添加左内边距，为绝对定位的 Marker 留出空间 */
+  padding: 0 0 0 24px !important; 
+  /* 关键：相对定位，作为 Marker 的参考点 */
+  position: relative !important; 
+  /* 恢复 block/flex 混合模式，或保持 flex 但不依赖 flex-gap */
+  display: flex !important;
+  flex-direction: column !important; /* 垂直排列 (Content + Nested List) */
+  align-items: stretch !important;
+}
+
+/* 确保 UL/OL 本身也无样式 */
+body #root .milkdown .ProseMirror ul,
+body #root .milkdown .ProseMirror ol {
+  list-style: none !important;
+  list-style-type: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+/* 2. 彻底杀死原生 Marker & 伪元素 (Double Bullet Killer) */
+body #root .milkdown .ProseMirror li::marker,
+body #root .milkdown .ProseMirror ul::marker,
+body #root .milkdown .ProseMirror ol::marker,
+body #root .milkdown .ProseMirror *::marker {
+  content: none !important;
+  display: none !important;
+  color: transparent !important;
+  font-size: 0 !important;
+}
+
+/* 3. 隐藏 Milkdown/Crepe 可能生成的 DOM Marker 元素 */
+body #root .milkdown .ProseMirror li > .list-marker,
+body #root .milkdown .ProseMirror li > .list-bullet,
+body #root .milkdown .ProseMirror li > .list-number,
+body #root .milkdown .ProseMirror li > span[data-type="list-marker"],
+body #root .milkdown .ProseMirror li > div > .list-marker,
+body #root .milkdown .ProseMirror li > p > .list-marker {
   display: none !important;
 }
 
-/* 2. 统一重置 UL/OL 的内边距 (仅限正文区域) */
-.milkdown .ProseMirror ul,
-.milkdown .ProseMirror ol {
-  padding-left: 0 !important;
-  margin: 8px 0 !important;
-}
-
-/* 3. 设置列表项 (li) 的基础样式 (仅限正文区域) */
-.milkdown .ProseMirror li {
-  position: relative !important;
-  margin: 4px 0 !important;
-  padding-left: 26px !important; /* 留出图标空间 */
-  display: block !important; /* 确保是块级元素 */
-  overflow: visible !important; /* 防止图标被遮挡 */
+/* 4. 通用内容样式 */
+/* 文本内容不需要额外的 margin-left，因为 li 已经有了 padding */
+body #root .milkdown .ProseMirror li > *:not(ul):not(ol):not(.label-wrapper) {
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
   line-height: 1.6 !important;
 }
 
-/* 4. 确保内容容器正常显示 */
-.milkdown .ProseMirror li .children {
-  display: block !important;
-  flex: none !important;
+/* 5. 嵌套列表容器 */
+/* 嵌套列表需要缩进，但要注意 li 已经有了 padding-left */
+body #root .milkdown .ProseMirror li > ul,
+body #root .milkdown .ProseMirror li > ol {
+  width: 100% !important;
+  margin: 0 !important; /* 移除 margin，依靠 padding 缩进 */
+  padding: 0 !important; /* 移除 padding，嵌套的 li 会有自己的 padding */
+  list-style: none !important;
+  /* 稍微增加嵌套层级的左边距，如果需要更明显的阶梯 */
+  padding-left: 4px !important; 
 }
 
-/* 5. 排除有序列表 (OL) 的默认样式干扰 */
-.milkdown .ProseMirror ol > li {
-  list-style-type: decimal !important;
-  display: list-item !important; /* 恢复有序列表的默认显示方式 */
-  padding-left: 8px !important; /* 有序列表不需要那么多左边距 */
-  margin-left: 20px !important; /* 使用 margin 缩进 */
-}
-/* 隐藏有序列表的自定义 ::before，避免重复 */
-.milkdown .ProseMirror ol > li::before {
+/* 6. 无序列表 Marker (Smart Selector Strategy) */
+/* 核心逻辑：只对包含原生 bullet 的 li 应用自定义样式，从而避开任务列表 */
+
+/* 1. 隐藏原生 Bullet 图标，但不隐藏容器 */
+/* 这样 DOM 结构还在，我们可以用它来区分列表类型 */
+body #root .milkdown .ProseMirror .bullet {
   display: none !important;
 }
 
+/* 2. 确保 label-wrapper 显示 (修复任务列表消失的问题) */
+/* 任务列表的 checkbox 和普通列表的 bullet 都在这个容器里 */
+body #root .milkdown .ProseMirror li .label-wrapper {
+  display: flex !important;
+  margin-top:4px;
+}
 
-/* --- 自定义无序列表图标 (使用层级选择器，仅限正文区域) --- */
+/* 3. 自定义 Bullet - 仅应用于原本有 bullet 的 li */
+/* 使用 :has(.bullet) 精准定位普通列表项，排除任务列表 */
 
-/* Level 1: 实心圆 */
-.milkdown .ProseMirror ul li::before {
+/* Level 1 (Base) */
+body #root .milkdown .ProseMirror li:has(.bullet)::before {
   content: "" !important;
   position: absolute !important;
-  left: 8px !important;
-  top: 11px !important; /* 根据行高微调 */
+  left: 6px !important;
+  top: 11px !important;
   width: 6px !important;
   height: 6px !important;
+  z-index: 10 !important;
+  background-image: none !important;
+  
+  /* Solid Circle */
+  background-color: #333 !important;
   border-radius: 50% !important;
-  background-color: #333 !important;
   border: none !important;
-  z-index: 10;
 }
 
-/* Level 2: 空心圆 (覆盖 Level 1) */
-.milkdown .ProseMirror ul ul li::before {
-  width: 5px !important;
-  height: 5px !important;
-  background-color: transparent !important;
+/* Level 2: Nested once */
+/* 选择器逻辑：父级有 bullet，且自己也有 bullet 的 li */
+body #root .milkdown .ProseMirror li:has(.bullet) li:has(.bullet)::before {
+  /* Hollow Circle */
+  background-color: #ffffff !important;
   border: 1.5px solid #333 !important;
-  top: 11px !important;
+  border-radius: 50% !important;
+  box-sizing: border-box !important;
 }
 
-/* Level 3: 实心方块 (覆盖 Level 2) */
-.milkdown .ProseMirror ul ul ul li::before {
-  border-radius: 0 !important;
+/* Level 3: Nested twice */
+body #root .milkdown .ProseMirror li:has(.bullet) li:has(.bullet) li:has(.bullet)::before {
+  /* Solid Square */
   background-color: #333 !important;
   border: none !important;
-  top: 12px !important;
+  border-radius: 0 !important;
 }
 
-/* 6. 修复任务列表 (Task List) */
-.milkdown .ProseMirror li.task-list-item {
-  list-style-type: none !important;
-  padding-left: 0 !important; /* 任务列表不需要左边距，因为有 checkbox */
-}
-.milkdown .ProseMirror li.task-list-item .label-wrapper {
-  display: flex !important; /* 任务列表需要显示 checkbox */
-}
-.milkdown .ProseMirror li.task-list-item::before {
-  display: none !important; /* 任务列表不显示圆点 */
+/* 4. 清理与恢复 */
+/* 确保任务列表项绝对没有伪元素干扰 */
+body #root .milkdown .ProseMirror li[data-checked]::before,
+body #root .milkdown .ProseMirror li.task-list-item::before,
+body #root .milkdown .ProseMirror li:has(input[type="checkbox"])::before {
+  content: none !important;
+  display: none !important;
 }
 
-/* 有序列表保持默认，但微调位置 */
-.milkdown .ProseMirror ol {
-  padding-left: 24px !important;
-}
-.milkdown .ProseMirror ol > li {
-  padding-left: 4px !important;
-  margin: 4px 0 !important;
-  line-height: 1.6 !important;
+/* 修复有序列表 */
+body #root .milkdown .ProseMirror ol > li::before {
+  content: counter(milkdown-ol) "." !important;
+  width: 20px !important;
+  height: auto !important;
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  display: block !important;
 }
 
-/* 修复列表项内段落的 margin，确保对齐 */
-.milkdown .ProseMirror li p {
-  margin: 0 !important;
-  display: block !important; /* 改回 block 避免意外换行问题 */
+/* 7. 有序列表 Marker (Absolute Counters) */
+body #root .milkdown .ProseMirror ol {
+  counter-reset: milkdown-ol !important;
+}
+
+body #root .milkdown .ProseMirror ol > li::before {
+  counter-increment: milkdown-ol !important;
+  content: counter(milkdown-ol) "." !important;
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important; /* 数字通常与第一行文本基线对齐，这里 top:0 配合 line-height */
+  width: 20px !important; /* 固定宽度区 */
+  text-align: right !important;
+  color: #333 !important;
+  font-weight: 500 !important;
+  font-variant-numeric: tabular-nums !important;
+  line-height: 1.6 !important; /* 匹配文本行高 */
+  height: 1.6em !important;
+  display: block !important;
+  
+  /* Reset graphic bullet props */
+  border-radius: 0 !important;
+  background-color: transparent !important;
+  border: none !important;
+}
+
+/* 8. 任务列表 (Task List) - Cleaned Up */
+/* 这里的规则已经合并到 Section 6 中，保留此占位符以免混淆或删除 */
+/* (Empty or minimal rules to prevent conflicts) */
+body #root .milkdown .ProseMirror li.task-list-item {
+  list-style: none !important;
+}
+
+/* Checkbox 容器 (Absolute Positioning) */
+body #root .milkdown .ProseMirror .label-wrapper {
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: 24px !important;
+  height: 24px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* 9. 清理可能的 Ghost Pseudos */
+body #root .milkdown .ProseMirror ul > li > ul::before,
+body #root .milkdown .ProseMirror ol > li > ol::before,
+body #root .milkdown .ProseMirror li > div::before,
+body #root .milkdown .ProseMirror li > p::before,
+body #root .milkdown .ProseMirror li > span::before,
+body #root .milkdown .ProseMirror ul > li::after,
+body #root .milkdown .ProseMirror ol > li::after {
+  content: none !important;
+  display: none !important;
 }
 
 /* --- 3. 确保粗体显示 (强化优先级) --- */
@@ -379,6 +476,8 @@ div[class^="cm-"], span[class^="cm-"] {
   overflow-y: auto !important;
   scroll-padding-top: 6px; /* 修复键盘滚动时顶部被遮挡的问题 */
   scroll-padding-bottom: 6px;
+  /* Key Change: Set relative position for offsetParent calculation */
+  position: relative !important;
 }
 
 /* Custom Scrollbar for Slash Menu */
@@ -417,13 +516,17 @@ div[class^="cm-"], span[class^="cm-"] {
   cursor: pointer;
 }
 
-/* Hover & Active States */
-.milkdown .milkdown-slash-menu .menu-groups .menu-group li:hover,
-.milkdown .milkdown-slash-menu .menu-groups .menu-group li.hover,
+/* Hover only works when NOT in keyboard navigation mode */
+.milkdown .milkdown-slash-menu:not(.is-keyboard-nav) .menu-groups .menu-group li:hover,
+.milkdown .milkdown-slash-menu:not(.is-keyboard-nav) .menu-groups .menu-group li.hover,
+/* Active/Selected always works */
 .milkdown .milkdown-slash-menu .menu-groups .menu-group li.active,
-.milkdown .milkdown-slash-menu .menu-groups .menu-group li[data-selected="true"] {
+.milkdown .milkdown-slash-menu .menu-groups .menu-group li.custom-active,
+.milkdown .milkdown-slash-menu .menu-groups .menu-group li[data-active="true"] {
   background: #eff0f1 !important; /* Feishu-like hover color */
 }
+
+/* Disable pointer events rule removed */
 
 /* Icons */
 .milkdown .milkdown-slash-menu .menu-groups .menu-group li svg {
@@ -720,7 +823,7 @@ div[class^="cm-"], span[class^="cm-"] {
   border-radius: 4px !important;
   display: flex !important;
   align-items: center !important;
-  justify-content: center !important;
+  justify-content: center;
   transition: background 0.2s;
   border: none !important;
   background: transparent !important;

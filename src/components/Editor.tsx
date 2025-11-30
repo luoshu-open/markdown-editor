@@ -7,8 +7,12 @@ import { InputRule } from '@milkdown/prose/inputrules';
 // 移除 insertDiagramCommand 的引入，改用自己重写的 diagram 插件
 import { diagram, insertDiagramCommand } from '@milkdown/plugin-diagram';
 import { diagramView } from './DiagramView';
-import { commandsCtx } from '@milkdown/core';
-import { clearTextInCurrentBlockCommand } from '@milkdown/preset-commonmark';
+import { commandsCtx, schemaCtx, editorViewCtx } from '@milkdown/core';
+import { 
+  clearTextInCurrentBlockCommand, 
+  wrapInBulletListCommand, 
+  wrapInOrderedListCommand 
+} from '@milkdown/preset-commonmark';
 
 // 引入 Crepe 的样式
 import '@milkdown/crepe/theme/common/style.css';
@@ -131,6 +135,63 @@ export const MilkdownEditor: React.FC = () => {
             math: { label: '数学公式' },
           },
           buildMenu: (builder) => {
+            // 1. 重构列表组，去除默认的任务列表
+            const listGroup = builder.getGroup('list');
+            if (listGroup) {
+              listGroup.clear(); // 清空默认列表项
+
+              // 重新添加无序列表
+              listGroup.addItem('bulletList', {
+                label: '无序列表',
+                icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>',
+                onRun: (ctx) => {
+                  const commands = ctx.get(commandsCtx);
+                  commands.call(wrapInBulletListCommand.key);
+                }
+              });
+
+              // 重新添加有序列表
+              listGroup.addItem('orderedList', {
+                label: '有序列表',
+                icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" y1="6" x2="21" y2="6"></line><line x1="10" y1="12" x2="21" y2="12"></line><line x1="10" y1="18" x2="21" y2="18"></line><path d="M4 6h1v4"></path><path d="M4 10h2"></path><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"></path></svg>',
+                onRun: (ctx) => {
+                  const commands = ctx.get(commandsCtx);
+                  commands.call(wrapInOrderedListCommand.key);
+                }
+              });
+
+              // 添加自定义任务列表
+              listGroup.addItem('taskList', {
+                label: '任务列表',
+                icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+                onRun: (ctx) => {
+                  const commands = ctx.get(commandsCtx);
+                  const schema = ctx.get(schemaCtx);
+                  const view = ctx.get(editorViewCtx);
+
+                  // 1. 先清理当前块
+                  commands.call(clearTextInCurrentBlockCommand.key);
+                  
+                  // 2. 命令式创建任务列表节点
+                  try {
+                    const paragraph = schema.nodes.paragraph.createAndFill();
+                    const listItem = schema.nodes.list_item.createAndFill({ checked: false }, paragraph);
+                    const bulletList = schema.nodes.bullet_list.createAndFill(null, listItem);
+                    
+                    if (view && bulletList) {
+                        const { state, dispatch } = view;
+                        const { tr } = state;
+                        dispatch(tr.replaceSelectionWith(bulletList).scrollIntoView());
+                        view.focus();
+                    }
+                  } catch (e) {
+                    console.error('Failed to insert task list', e);
+                  }
+                }
+              });
+            }
+
+            // 2. 添加 Mermaid
             const advancedGroup = builder.getGroup('advanced');
             if (advancedGroup) {
               advancedGroup.addItem('mermaid', {
@@ -251,6 +312,222 @@ export const MilkdownEditor: React.FC = () => {
         crepeRef.current.destroy();
         crepeRef.current = null;
       }
+    };
+  }, []);
+
+  // Slash Menu Navigation - 混合方案：CSS Attribute 驱动样式，事件模拟驱动逻辑
+  useEffect(() => {
+    let currentActiveIndex = 0;
+    let isMenuVisible = false;
+
+    const getVisibleItems = () => {
+      const menu = document.querySelector('.milkdown-slash-menu');
+      if (!menu || getComputedStyle(menu).display === 'none') return [];
+      const allItems = Array.from(menu.querySelectorAll('.menu-groups .menu-group li'));
+      return allItems.filter(item => {
+          const el = item as HTMLElement;
+          return el.offsetParent !== null && el.offsetHeight > 0;
+      });
+    };
+
+    // 统一更新状态函数
+    const updateState = (items: Element[], newIndex: number, shouldScroll = true, isKeyboard = true) => {
+        const menu = document.querySelector('.milkdown-slash-menu');
+
+        // 1. 键盘导航时添加标识
+        if (isKeyboard) {
+            menu?.classList.add('is-keyboard-nav');
+        } else {
+            menu?.classList.remove('is-keyboard-nav');
+        }
+        
+        items.forEach((item, index) => {
+            // 2. 清除自定义高亮
+            item.removeAttribute('data-active');
+            // 移除我们自己加的 active 类（如果 Crepe 用的话）
+            item.classList.remove('active');
+            item.removeAttribute('aria-selected');
+
+            // 3. 暴力清除 Crepe 内部可能残留的状态
+            // 注意：如果不清理，Crepe 可能会认为"旧元素"依然处于 hover 状态
+            if (index !== newIndex) {
+                 item.dispatchEvent(new MouseEvent('mouseout', { view: window, bubbles: true, cancelable: true }));
+                 item.dispatchEvent(new MouseEvent('mouseleave', { view: window, bubbles: true, cancelable: true }));
+            }
+        });
+        
+        // 4. 设置新选中项
+        if (items[newIndex]) {
+            const newItem = items[newIndex] as HTMLElement;
+            newItem.setAttribute('data-active', 'true');
+            // 主动加上 active 类，以防 Crepe 依赖它
+            newItem.classList.add('active');
+            newItem.setAttribute('aria-selected', 'true');
+            
+            if (shouldScroll) {
+                newItem.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            }
+            
+            // 5. 仅在键盘模式下模拟鼠标进入，强行同步 Crepe 内部状态
+            // 这样回车时，Crepe 才知道当前选中的是谁
+            if (isKeyboard) {
+                const rect = newItem.getBoundingClientRect();
+                const clientX = rect.left + rect.width / 2;
+                const clientY = rect.top + rect.height / 2;
+
+                // 模拟完整的 Pointer 和 Mouse 事件序列，确保覆盖所有可能的监听方式
+                const eventOptions = {
+                    view: window,
+                    bubbles: true,
+                    cancelable: true,
+                    clientX,
+                    clientY,
+                    isPrimary: true
+                };
+
+                // Pointer Events (现代浏览器优先)
+                newItem.dispatchEvent(new PointerEvent('pointerover', eventOptions));
+                newItem.dispatchEvent(new PointerEvent('pointerenter', eventOptions));
+                newItem.dispatchEvent(new PointerEvent('pointermove', eventOptions));
+
+                // Mouse Events (兼容性)
+                newItem.dispatchEvent(new MouseEvent('mouseover', eventOptions));
+                newItem.dispatchEvent(new MouseEvent('mouseenter', eventOptions));
+                newItem.dispatchEvent(new MouseEvent('mousemove', eventOptions));
+            }
+        }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const menu = document.querySelector('.milkdown-slash-menu');
+      if (!menu || getComputedStyle(menu).display === 'none') return;
+
+      const items = getVisibleItems();
+      if (items.length === 0) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        currentActiveIndex = (currentActiveIndex + 1) % items.length;
+        updateState(items, currentActiveIndex, true, true);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        currentActiveIndex = (currentActiveIndex - 1 + items.length) % items.length;
+        updateState(items, currentActiveIndex, true, true);
+      } else if (e.key === 'Enter') {
+        // 回车时，优先找 data-active，这代表了我们的"真实"选择
+        const activeItem = items[currentActiveIndex] || menu.querySelector('li[data-active="true"]');
+        
+        if (activeItem) {
+            e.preventDefault();
+            e.stopPropagation();
+            const item = activeItem as HTMLElement;
+            
+            // 再次确保同步
+            const rect = item.getBoundingClientRect();
+            const clientX = rect.left + rect.width / 2;
+            const clientY = rect.top + rect.height / 2;
+            const eventOptions = {
+                view: window,
+                bubbles: true,
+                cancelable: true,
+                clientX,
+                clientY
+            };
+
+            // 再次触发 move 以防万一
+            item.dispatchEvent(new MouseEvent('mousemove', eventOptions));
+            
+            // 模拟按下
+            item.dispatchEvent(new MouseEvent('mousedown', eventOptions));
+            item.dispatchEvent(new MouseEvent('mouseup', eventOptions));
+            
+            // 最终点击
+            item.click();
+            
+            currentActiveIndex = 0;
+        }
+      }
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+       // 关键修复：忽略非用户触发的（模拟的）事件，防止循环调用和状态冲突
+       if (!e.isTrusted) return;
+
+       const target = e.target as HTMLElement;
+       const menu = document.querySelector('.milkdown-slash-menu');
+       
+       // 只要鼠标在菜单范围内移动，就立即解除键盘模式，恢复鼠标优先
+       if (menu && menu.classList.contains('is-keyboard-nav')) {
+           // 简单判断：如果 target 在 menu 内，或者就是 menu
+           if (menu.contains(target) || target === menu) {
+               menu.classList.remove('is-keyboard-nav');
+           }
+       }
+
+       const li = target.closest('li');
+       if (!li) return;
+       if (!menu || !menu.contains(li)) return;
+
+       const items = getVisibleItems();
+       const index = items.indexOf(li);
+       
+       if (index !== -1 && index !== currentActiveIndex) {
+           currentActiveIndex = index;
+           // 鼠标移动时：不滚动，标记为非键盘操作
+           updateState(items, currentActiveIndex, false, false);
+       }
+    };
+
+    // 观察者：负责重置状态
+    const observer = new MutationObserver((mutations) => {
+        const menu = document.querySelector('.milkdown-slash-menu');
+        if (!menu) return;
+        
+        const currentlyVisible = getComputedStyle(menu).display !== 'none';
+
+        // 菜单刚打开或内容变化时，重置
+        let shouldReset = (!isMenuVisible && currentlyVisible);
+        
+        if (currentlyVisible && !shouldReset) {
+             for (const mutation of mutations) {
+                if (mutation.type === 'childList') {
+                    shouldReset = true;
+                    break;
+                }
+            }
+        }
+
+        isMenuVisible = currentlyVisible;
+
+        if (shouldReset) {
+            currentActiveIndex = 0;
+            // 使用 requestAnimationFrame 确保 DOM 渲染完成后再执行逻辑
+            requestAnimationFrame(() => {
+                const items = getVisibleItems();
+                if (items.length > 0) {
+                    // 初始打开默认为键盘选中第一项
+                    updateState(items, 0, true, true);
+                }
+            });
+        }
+    });
+
+    observer.observe(document.body, {
+        childList: true, 
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['style', 'display'] 
+    });
+
+    document.addEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('mousemove', handleMouseMove, true);
+
+    return () => {
+        document.removeEventListener('keydown', handleKeyDown, true);
+        document.removeEventListener('mousemove', handleMouseMove, true);
+        observer.disconnect();
     };
   }, []);
 
