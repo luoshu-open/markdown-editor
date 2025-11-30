@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useImperativeHandle, forwardRef } from 'react';
 import { Crepe } from '@milkdown/crepe';
 import { listener, listenerCtx } from '@milkdown/plugin-listener';
 import { prism, prismConfig } from '@milkdown/plugin-prism';
@@ -6,7 +6,7 @@ import { $inputRule } from '@milkdown/utils';
 import { InputRule } from '@milkdown/prose/inputrules';
 import { diagram } from '@milkdown/plugin-diagram';
 import { diagramView } from './DiagramView';
-import { editorViewCtx, prosePluginsCtx } from '@milkdown/core';
+import { editorViewCtx, prosePluginsCtx, parserCtx, schemaCtx } from '@milkdown/core';
 import { Plugin, PluginKey } from '@milkdown/prose/state';
 import { SlashMenu } from './SlashMenu';
 
@@ -86,11 +86,16 @@ function sayHello(user: User) {
 - 输入 \`/\` 可唤起 **命令菜单**
 `;
 
-export const MilkdownEditor: React.FC = () => {
+export interface EditorRef {
+  getMarkdown: () => string | undefined;
+  setMarkdown: (markdown: string) => void;
+}
+
+export const MilkdownEditor = forwardRef<EditorRef>((_props, ref) => {
   const editorRef = useRef<HTMLDivElement>(null);
   const crepeRef = useRef<Crepe | null>(null);
   const [loading, setLoading] = useState(true);
-  
+
   // Custom Slash Menu State
   const [slashMenuState, setSlashMenuState] = useState<{
     opened: boolean;
@@ -264,6 +269,43 @@ export const MilkdownEditor: React.FC = () => {
     };
   }, []);
 
+  // Expose methods via ref
+  useImperativeHandle(ref, () => ({
+    getMarkdown: () => {
+      if (crepeRef.current) {
+        return crepeRef.current.getMarkdown();
+      }
+      return undefined;
+    },
+    setMarkdown: (markdown: string) => {
+      if (crepeRef.current) {
+        try {
+          // 尝试使用Crepe的editor实例设置内容
+          crepeRef.current.editor.action((ctx) => {
+            const view = ctx.get(editorViewCtx);
+            const schema = ctx.get(schemaCtx);
+
+            if (view && schema) {
+              // 尝试直接使用ProseMirror的API
+              const parser = ctx.get(parserCtx);
+              if (parser) {
+                const doc = parser(markdown);
+                if (doc) {
+                  const tr = view.state.tr.replaceWith(0, view.state.doc.content.size, doc.content);
+                  view.dispatch(tr);
+                }
+              }
+            }
+          });
+        } catch (error) {
+          console.error('Failed to set markdown:', error);
+          // 作为备选方案，可以尝试重新创建编辑器
+          console.warn('Could not set markdown content programmatically');
+        }
+      }
+    }
+  }), []);
+
   return (
     <div className="editor-container">
       {/* Hide the default Milkdown/Crepe slash menu */}
@@ -286,6 +328,8 @@ export const MilkdownEditor: React.FC = () => {
       />
     </div>
   );
-};
+});
+
+MilkdownEditor.displayName = 'MilkdownEditor';
 
 export { MilkdownEditor as Editor };
