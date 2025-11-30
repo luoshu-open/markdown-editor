@@ -161,7 +161,6 @@ body {
 
 /* --- 1. 修复引用块样式 --- */
 .milkdown blockquote {
-  border-left: 4px solid var(--primary-color) !important;
   background: #f8f9fa;
   border-radius: 4px;
   margin: 8px 0 !important;
@@ -173,23 +172,14 @@ body {
   margin: 0 !important;
 }
 
-/* --- 列表样式重构 (Flexbox 布局 3.9 - Absolute Positioning Strategy) --- */
+/* --- 列表样式重构 (Safe Strategy) --- */
 
-/* 1. 全局重置与容器设置 */
-body #root .milkdown .milkdown-list-item-block > .list-item,
+/* 1. 基础列表项布局 */
+/* 保持 Milkdown 默认的 flex 布局，只微调间距 */
 body #root .milkdown .ProseMirror li {
-  list-style: none !important;
-  list-style-type: none !important;
-  list-style-image: none !important;
   margin: 4px 0 !important;
-  /* 关键：给 LI 添加左内边距，为绝对定位的 Marker 留出空间 */
-  padding: 0 0 0 24px !important; 
-  /* 关键：相对定位，作为 Marker 的参考点 */
-  position: relative !important; 
-  /* 恢复 block/flex 混合模式，或保持 flex 但不依赖 flex-gap */
-  display: flex !important;
-  flex-direction: column !important; /* 垂直排列 (Content + Nested List) */
-  align-items: stretch !important;
+  line-height: 1.6 !important;
+  position: relative !important; /* 确保伪元素定位基准 */
 }
 
 /* 确保 UL/OL 本身也无样式 */
@@ -201,125 +191,117 @@ body #root .milkdown .ProseMirror ol {
   margin: 0 !important;
 }
 
-/* 2. 彻底杀死原生 Marker & 伪元素 (Double Bullet Killer) */
-body #root .milkdown .ProseMirror li::marker,
-body #root .milkdown .ProseMirror ul::marker,
-body #root .milkdown .ProseMirror ol::marker,
-body #root .milkdown .ProseMirror *::marker {
-  content: none !important;
-  display: none !important;
-  color: transparent !important;
-  font-size: 0 !important;
-}
+/* 2. 无序列表 Bullet 样式重构 */
+/* 策略：隐藏原生 SVG，利用 .bullet 容器的伪元素绘制，不影响 DOM 结构 */
 
-/* 3. 隐藏 Milkdown/Crepe 可能生成的 DOM Marker 元素 */
-body #root .milkdown .ProseMirror li > .list-marker,
-body #root .milkdown .ProseMirror li > .list-bullet,
-body #root .milkdown .ProseMirror li > .list-number,
-body #root .milkdown .ProseMirror li > span[data-type="list-marker"],
-body #root .milkdown .ProseMirror li > div > .list-marker,
-body #root .milkdown .ProseMirror li > p > .list-marker {
+/* 2.1 隐藏原生 SVG Bullet */
+body #root .milkdown .ProseMirror .bullet svg {
   display: none !important;
 }
 
-/* 4. 通用内容样式 */
-/* 文本内容不需要额外的 margin-left，因为 li 已经有了 padding */
-body #root .milkdown .ProseMirror li > *:not(ul):not(ol):not(.label-wrapper) {
-  min-width: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  line-height: 1.6 !important;
-}
-
-/* 5. 嵌套列表容器 */
-/* 嵌套列表需要缩进，但要注意 li 已经有了 padding-left */
-body #root .milkdown .ProseMirror li > ul,
-body #root .milkdown .ProseMirror li > ol {
-  width: 100% !important;
-  margin: 0 !important; /* 移除 margin，依靠 padding 缩进 */
-  padding: 0 !important; /* 移除 padding，嵌套的 li 会有自己的 padding */
-  list-style: none !important;
-  /* 稍微增加嵌套层级的左边距，如果需要更明显的阶梯 */
-  padding-left: 4px !important; 
-}
-
-/* 6. 无序列表 Marker (Smart Selector Strategy) */
-/* 核心逻辑：只对包含原生 bullet 的 li 应用自定义样式，从而避开任务列表 */
-
-/* 1. 隐藏原生 Bullet 图标，但不隐藏容器 */
-/* 这样 DOM 结构还在，我们可以用它来区分列表类型 */
+/* 2.2 设置 .bullet 容器大小，作为定位基准 */
 body #root .milkdown .ProseMirror .bullet {
-  display: none !important;
-}
-
-/* 2. 确保 label-wrapper 显示 (修复任务列表消失的问题) */
-/* 任务列表的 checkbox 和普通列表的 bullet 都在这个容器里 */
-body #root .milkdown .ProseMirror li .label-wrapper {
+  width: 16px !important;
+  height: 16px !important;
   display: flex !important;
-  margin-top:4px;
+  align-items: center !important;
+  justify-content: center !important;
+  position: relative !important;
+  /* 确保可见性 */
+  visibility: visible !important; 
+  opacity: 1 !important;
 }
 
-/* 3. 自定义 Bullet - 仅应用于原本有 bullet 的 li */
-/* 使用 :has(.bullet) 精准定位普通列表项，排除任务列表 */
-
-/* Level 1 (Base) */
-body #root .milkdown .ProseMirror li:has(.bullet)::before {
+/* 2.3 绘制自定义 Bullet (Level 1: 实心圆) */
+/* 只要有 .bullet 这个容器，就绘制圆点 */
+body #root .milkdown .ProseMirror .bullet::before {
   content: "" !important;
-  position: absolute !important;
-  left: 6px !important;
-  top: 11px !important;
+  display: block !important;
   width: 6px !important;
   height: 6px !important;
-  z-index: 10 !important;
-  background-image: none !important;
-  
-  /* Solid Circle */
   background-color: #333 !important;
   border-radius: 50% !important;
-  border: none !important;
+  position: absolute !important;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
 }
 
-/* Level 2: Nested once */
-/* 选择器逻辑：父级有 bullet，且自己也有 bullet 的 li */
-body #root .milkdown .ProseMirror li:has(.bullet) li:has(.bullet)::before {
-  /* Hollow Circle */
+/* 2.4 Level 2: 空心圆 (Hollow Circle) */
+/* 匹配嵌套在另一个 li 中的 .bullet */
+body #root .milkdown .ProseMirror li li .bullet::before {
   background-color: #ffffff !important;
   border: 1.5px solid #333 !important;
-  border-radius: 50% !important;
   box-sizing: border-box !important;
 }
 
-/* Level 3: Nested twice */
-body #root .milkdown .ProseMirror li:has(.bullet) li:has(.bullet) li:has(.bullet)::before {
-  /* Solid Square */
+/* 2.5 Level 3: 实心方块 (Solid Square) */
+/* 匹配嵌套两层的 .bullet */
+body #root .milkdown .ProseMirror li li li .bullet::before {
   background-color: #333 !important;
-  border: none !important;
   border-radius: 0 !important;
-}
-
-/* 4. 清理与恢复 */
-/* 确保任务列表项绝对没有伪元素干扰 */
-body #root .milkdown .ProseMirror li[data-checked]::before,
-body #root .milkdown .ProseMirror li.task-list-item::before,
-body #root .milkdown .ProseMirror li:has(input[type="checkbox"])::before {
-  content: none !important;
-  display: none !important;
-}
-
-/* 修复有序列表 */
-body #root .milkdown .ProseMirror ol > li::before {
-  content: counter(milkdown-ol) "." !important;
-  width: 20px !important;
-  height: auto !important;
-  background-color: transparent !important;
   border: none !important;
-  border-radius: 0 !important;
-  display: block !important;
 }
 
-/* 7. 有序列表 Marker (Absolute Counters) */
+/* 3. 任务列表样式 (Task List & Checkbox) */
+/* 任务列表使用 input[type="checkbox"]，不含 .bullet 类，因此不受上述影响 */
+
+/* 3.1 Checkbox/Bullet 与文字的间距 */
+body #root .milkdown .ProseMirror li .label-wrapper {
+  margin-right: 6px !important;
+  display: flex !important; /* 确保 flex 布局 */
+  /* 强制取消可能的 absolute 定位，让它正常流式布局或 flex 对齐 */
+  position: relative !important; 
+  top: auto !important;
+  left: auto !important;
+}
+
+/* 3.2 自定义 Checkbox 外观 */
+body #root .milkdown .ProseMirror input[type="checkbox"] {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  width: 16px !important;
+  height: 16px !important;
+  border: 1.5px solid #c1c4cc !important;
+  border-radius: 4px !important;
+  position: relative !important;
+  cursor: pointer !important;
+  margin: 0 !important;
+  background-color: #fff !important;
+  transition: all 0.2s !important;
+}
+
+/* Hover */
+body #root .milkdown .ProseMirror input[type="checkbox"]:hover {
+  border-color: var(--primary-color, #3370ff) !important;
+}
+
+/* Checked: 绿色背景 */
+body #root .milkdown .ProseMirror input[type="checkbox"]:checked {
+  background-color: #10b981 !important;
+  border-color: #10b981 !important;
+}
+
+/* Checkbox Icon (勾号) */
+body #root .milkdown .ProseMirror input[type="checkbox"]:checked::after {
+  content: "" !important;
+  position: absolute !important;
+  left: 5px !important;
+  top: 1px !important;
+  width: 4px !important;
+  height: 8px !important;
+  border: solid white !important;
+  border-width: 0 2px 2px 0 !important;
+  transform: rotate(45deg) !important;
+}
+
+/* 4. 有序列表 (Ordered List) */
+/* 有序列表通常使用 CSS counter */
 body #root .milkdown .ProseMirror ol {
   counter-reset: milkdown-ol !important;
+}
+
+body #root .milkdown .ProseMirror ol > li {
+  position: relative !important;
 }
 
 body #root .milkdown .ProseMirror ol > li::before {
@@ -327,51 +309,32 @@ body #root .milkdown .ProseMirror ol > li::before {
   content: counter(milkdown-ol) "." !important;
   position: absolute !important;
   left: 0 !important;
-  top: 0 !important; /* 数字通常与第一行文本基线对齐，这里 top:0 配合 line-height */
-  width: 20px !important; /* 固定宽度区 */
+  top: 0 !important;
+  width: 20px !important;
   text-align: right !important;
   color: #333 !important;
   font-weight: 500 !important;
   font-variant-numeric: tabular-nums !important;
-  line-height: 1.6 !important; /* 匹配文本行高 */
+  line-height: 1.6 !important;
   height: 1.6em !important;
   display: block !important;
-  
-  /* Reset graphic bullet props */
-  border-radius: 0 !important;
   background-color: transparent !important;
   border: none !important;
 }
 
-/* 8. 任务列表 (Task List) - Cleaned Up */
-/* 这里的规则已经合并到 Section 6 中，保留此占位符以免混淆或删除 */
-/* (Empty or minimal rules to prevent conflicts) */
-body #root .milkdown .ProseMirror li.task-list-item {
-  list-style: none !important;
+/* 5. 列表容器间距 */
+body #root .milkdown .ProseMirror li > ul,
+body #root .milkdown .ProseMirror li > ol {
+  margin: 0 !important;
+  padding-left: 4px !important; /* 嵌套缩进 */
+  width: 100% !important;
 }
 
-/* Checkbox 容器 (Absolute Positioning) */
-body #root .milkdown .ProseMirror .label-wrapper {
-  position: absolute !important;
-  left: 0 !important;
-  top: 0 !important;
-  width: 24px !important;
-  height: 24px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-}
-
-/* 9. 清理可能的 Ghost Pseudos */
-body #root .milkdown .ProseMirror ul > li > ul::before,
-body #root .milkdown .ProseMirror ol > li > ol::before,
-body #root .milkdown .ProseMirror li > div::before,
-body #root .milkdown .ProseMirror li > p::before,
-body #root .milkdown .ProseMirror li > span::before,
-body #root .milkdown .ProseMirror ul > li::after,
-body #root .milkdown .ProseMirror ol > li::after {
-  content: none !important;
-  display: none !important;
+/* 6. 通用内容样式 - 确保文字不被覆盖 */
+body #root .milkdown .ProseMirror li > *:not(ul):not(ol):not(.label-wrapper) {
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
 /* --- 3. 确保粗体显示 (强化优先级) --- */
@@ -1078,4 +1041,31 @@ div[class^="cm-"], span[class^="cm-"] {
   width: 90%;
   margin: auto;
   box-shadow: 0 2px 4px rgba(217, 48, 37, 0.1);
+}
+
+/* --- 表格样式 --- */
+body #root .milkdown .ProseMirror table {
+  /* 保持表格宽度和折叠边框 */
+  width: 100% !important;
+  max-width: 100% !important;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  /* 恢复标准表格布局，解决宽度塌缩问题 */
+  display: table !important; 
+  table-layout: fixed !important; /* 可选：固定布局算法，确保列宽均匀或可控 */
+}
+
+body #root .milkdown .ProseMirror table th {
+  background-color: #f5f6f7 !important; /* 表头背景色 */
+  font-weight: 600;
+  text-align: left;
+}
+
+/* 确保表格单元格有边框和内边距 */
+body #root .milkdown .ProseMirror table th,
+body #root .milkdown .ProseMirror table td {
+  border: 1px solid #dee0e3;
+  padding: 8px 12px;
+  vertical-align: top;
+  word-wrap: break-word; /* 防止长文本撑破 */
 }
