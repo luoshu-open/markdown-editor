@@ -277,8 +277,8 @@ body #root .milkdown .ProseMirror input[type="checkbox"]:hover {
 
 /* Checked: 绿色背景 */
 body #root .milkdown .ProseMirror input[type="checkbox"]:checked {
-  background-color: #10b981 !important;
-  border-color: #10b981 !important;
+  background-color: #22c55e !important;
+  border-color: #22c55e !important;
 }
 
 /* Checkbox Icon (勾号) */
@@ -292,6 +292,40 @@ body #root .milkdown .ProseMirror input[type="checkbox"]:checked::after {
   border: solid white !important;
   border-width: 0 2px 2px 0 !important;
   transform: rotate(45deg) !important;
+}
+
+/* 任务列表SVG图标样式 - 覆盖所有可能的SVG选择器 */
+body #root .milkdown .ProseMirror .label-wrapper svg,
+body #root .milkdown .ProseMirror li > .label-wrapper > span > svg,
+body #root .milkdown .ProseMirror .list-item-label svg,
+body #root .milkdown .ProseMirror .bullet-list-item svg,
+body #root .milkdown .ProseMirror .task-list-item svg {
+  color: #22c55e !important;
+  fill: #22c55e !important;
+}
+
+/* 更具体的样式 - 针对已选中的任务列表项 */
+body #root .milkdown .ProseMirror li[data-type="taskListItem"] svg,
+body #root .milkdown .ProseMirror li.task-list-item svg,
+body #root .milkdown .ProseMirror li[data-checked="true"] svg {
+  color: #22c55e !important;
+  fill: #22c55e !important;
+}
+
+/* 针对SVG内部path元素的样式 */
+body #root .milkdown .ProseMirror .label-wrapper svg path,
+body #root .milkdown .ProseMirror li > .label-wrapper > span > svg path,
+body #root .milkdown .ProseMirror li[data-type="taskListItem"] svg path,
+body #root .milkdown .ProseMirror li.task-list-item svg path {
+  fill: #22c55e !important;
+  color: #22c55e !important;
+}
+
+/* 修正：只针对列表项内的SVG，避免影响其他图标 */
+body #root .milkdown .ProseMirror li svg,
+body #root .milkdown .ProseMirror .list-item svg {
+  color: #22c55e !important;
+  fill: #22c55e !important;
 }
 
 /* 4. 有序列表 (Ordered List) */
